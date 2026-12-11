@@ -55,8 +55,24 @@ void loop() {
 - `getWakeUpConsumption(consumption)`: lê o consumo do wake anterior, guardado por `saveWakeUpConsumption()`. Retorna `false` após power-on/reset, até o primeiro save com amostras.
 - `getSleepConsumption(consumption)`: lê o que o INA228 acumulou no último deep sleep (ver abaixo). Com `monitoringInSleep` false, sempre retorna `false`.
 - `isMonitoringInSleep()`: `true` quando o monitor usa o INA228.
+- `powerDown()`: para a task de medição e coloca o sensor em shutdown (ver abaixo). Retorna `false`, com log de erro, antes de `begin()` ou se a escrita no sensor falhar.
 
 Para o INA228, passe `true` em `monitoringInSleep`, depois do intervalo: `EnergyMonitor Monitor(21, 22, 10, true);`. O resto da API é igual.
+
+## Desligamento do sensor
+
+Em modo contínuo o sensor segue convertendo enquanto o ESP32 dorme (o INA226 consome cerca de 330 µA). `powerDown()` evita esse consumo:
+
+```cpp
+Monitor.saveWakeUpConsumption();    // antes: depois do powerDown as leituras retornam false
+Monitor.powerDown();
+esp_deep_sleep_start();
+```
+
+- Pega o mutex, apaga a task de medição e escreve o modo shutdown no sensor. Os acumuladores das janelas ficam intactos na memória RTC.
+- Depois disso o monitor fica parado: as leituras retornam `false` até um novo `begin()`.
+- No wake do deep sleep o ESP32 reinicia e `begin()` sempre coloca o sensor em modo contínuo de novo, então nenhuma chamada extra é necessária.
+- **INA228:** em shutdown os acumuladores de energia e carga do sensor param. O sono seguinte não é medido e `getSleepConsumption()` retorna `false` no wake. Não use `powerDown()` se precisar da medida de sono.
 
 ## Configuração do INA226
 
@@ -68,9 +84,9 @@ Para o INA228, passe `true` em `monitoringInSleep`, depois do intervalo: `Energy
 
 ## Configuração do INA228
 
-`CompleteEnergyMonitor` usa shunt de 0,1 Ω, ADCRANGE 0 (±163,84 mV), corrente máxima de 1,6384 A, conversões de 540 µs para barramento e shunt, média de 4 amostras e modo contínuo de barramento + shunt.
+`CompleteEnergyMonitor` usa o shunt de 15 mΩ (R015) do módulo INA228 (clone do Adafruit 5832), ADCRANGE 1 (±40,96 mV), corrente máxima de ≈ 2,73 A, LSB de corrente de ≈ 5,21 µA, de potência de ≈ 16,7 µW e de energia de ≈ 267 µJ, conversões de 540 µs para barramento e shunt, média de 4 amostras e modo contínuo de barramento + shunt.
 
-Com `monitoringInSleep` true, `getSleepConsumption(consumption)` lê a energia e a carga acumuladas pelo hardware enquanto o ESP32 esteve em deep sleep. Ela só é válida após wake de deep sleep quando o INA228 permaneceu alimentado, os acumuladores não foram reiniciados e o snapshot anterior pode ser confirmado.
+Com `monitoringInSleep` true, `getSleepConsumption(consumption)` lê a energia e a carga acumuladas pelo hardware enquanto o ESP32 esteve em deep sleep. Ela só é válida após wake de deep sleep quando o INA228 permaneceu alimentado e fora de shutdown (sem `powerDown()`), os acumuladores não foram reiniciados e o snapshot anterior pode ser confirmado.
 
 A janela de sono vai da última amostra anterior ao sono até `begin()` após o wake. Pode incluir até um período de 10 ms antes do sono e o tempo de inicialização até `begin()`. O INA228 consome aproximadamente 0,64 mA em operação contínua durante o sono. O clock lento RTC pode afetar `elapsedTime` e a corrente média calculada. O primeiro boot após power-on não tem medida de sono.
 

@@ -197,6 +197,30 @@ bool EnergyMonitor::getSleepConsumption(EnergyMonitorData& consumption) {
     return true;
 }
 
+bool EnergyMonitor::powerDown() {
+    if (_beginCalled) {
+        xSemaphoreTake(_measureMutex, portMAX_DELAY);
+        if (_measureTaskHandle != nullptr) {
+            vTaskDelete(_measureTaskHandle);
+            _measureTaskHandle = nullptr;
+        }
+        _beginCalled = false;
+        const bool sensorPoweredDown = _sensor->powerDown();
+        xSemaphoreGive(_measureMutex);
+
+        if (sensorPoweredDown) {
+            ESP_LOGI(LogTag, "Energy monitor powered down: sensor=%s", _monitoringInSleep ? "INA228" : "INA226");
+            return true;
+        } else {
+            ESP_LOGE(LogTag, "Power down failed: sensor did not enter shutdown mode");
+            return false;
+        }
+    } else {
+        ESP_LOGE(LogTag, "Power down failed: monitor not started");
+        return false;
+    }
+}
+
 bool EnergyMonitor::isMonitoringInSleep() const {
     return _monitoringInSleep;
 }

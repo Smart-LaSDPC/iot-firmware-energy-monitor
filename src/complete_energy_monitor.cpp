@@ -9,7 +9,8 @@
 #include "esp32/rtc.h"
 #endif
 
-static constexpr float MaxCurrentA = 1.6384f; // Fundo de escala com ADCRANGE 0: 163,84 mV / 0,1 Ω
+static constexpr float Ina228ShuntResistanceOhm = 0.015f; // Shunt R015 do módulo INA228 (clone do Adafruit 5832)
+static constexpr float MaxCurrentA = 0.04096f / Ina228ShuntResistanceOhm; // Fundo de escala com ADCRANGE 1: 40,96 mV / 15 mΩ ≈ 2,73 A
 
 RTC_DATA_ATTR CompleteEnergyMonitor::SleepSnapshot CompleteEnergyMonitor::sleepSnapshot = {};
 
@@ -22,16 +23,14 @@ bool CompleteEnergyMonitor::begin() {
         return false;
     }
 
-    if (this->_sensor.setMaxCurrentShunt(MaxCurrentA, ShuntResistanceOhm) != 0) {
-        ESP_LOGE(LogTag, "Failed to configure INA228 shunt calibration");
+    if (!this->_sensor.setADCRange(true)) {
+        ESP_LOGE(LogTag, "Failed to set INA228 ADC range");
         return false;
     }
 
-    if (this->_sensor.getADCRange()) {
-        if (!this->_sensor.setADCRange(false)) {
-            ESP_LOGE(LogTag, "Failed to set INA228 ADC range");
-            return false;
-        }
+    if (this->_sensor.setMaxCurrentShunt(MaxCurrentA, Ina228ShuntResistanceOhm) != 0) {
+        ESP_LOGE(LogTag, "Failed to configure INA228 shunt calibration");
+        return false;
     }
 
     if (!this->_sleepConsumptionComputed) {
@@ -134,6 +133,18 @@ void CompleteEnergyMonitor::onSample() {
     sleepSnapshot.chargeC = this->_sensor.getCharge();
     sleepSnapshot.rtcTimeUs = esp_rtc_get_time_us();
     sleepSnapshot.magic = SleepSnapshotMagic;
+}
+
+bool CompleteEnergyMonitor::powerDown() {
+    // Acumuladores parados no sono: sem snapshot, o wake não reporta um sono falso
+    sleepSnapshot.magic = 0;
+
+    if (this->_sensor.setMode(INA228_MODE_SHUTDOWN)) {
+        return true;
+    } else {
+        ESP_LOGE(LogTag, "Failed to set INA228 shutdown mode");
+        return false;
+    }
 }
 
 bool CompleteEnergyMonitor::getSleepConsumption(EnergyMonitorData& consumption) {

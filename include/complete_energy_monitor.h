@@ -28,6 +28,15 @@ class CompleteEnergyMonitor : public EnergyMonitorSensor {
     void onSample() override;
 
     /**
+     * @brief Coloca o INA228 em modo shutdown e invalida o snapshot de sono.
+     *
+     * Em shutdown os acumuladores ENERGY e CHARGE param, então o sono seguinte não é medido:
+     * getSleepConsumption() retorna false no wake.
+     * @return true se o modo shutdown foi escrito no sensor.
+     */
+    bool powerDown() override;
+
+    /**
      * @brief Retorna a medida acumulada pelo INA228 enquanto o ESP32 dormiu.
      *
      * Retorna false no primeiro boot sem snapshot válido ou após reinício dos acumuladores.
