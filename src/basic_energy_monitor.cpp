@@ -51,3 +51,12 @@ bool BasicEnergyMonitor::readSample(double& currentA, double& voltageV) {
     voltageV = this->_sensor.getBusVoltage();
     return true;
 }
+
+bool BasicEnergyMonitor::powerDown() {
+    if (this->_sensor.shutDown()) {
+        return true;
+    } else {
+        ESP_LOGE(LogTag, "Failed to set INA226 shutdown mode");
+        return false;
+    }
+}

@@ -27,6 +27,12 @@ class EnergyMonitorSensor {
      */
     virtual bool readSample(double& currentA, double& voltageV) = 0;
 
+    /**
+     * @brief Coloca o sensor em modo shutdown; begin() volta ao modo contínuo.
+     * @return true se o modo shutdown foi escrito no sensor.
+     */
+    virtual bool powerDown() = 0;
+
     /** @brief Chamado após integrar uma amostra, sob o mutex da task. */
     virtual void onSample() {}
 
@@ -41,6 +47,6 @@ class EnergyMonitorSensor {
     }
 
     static constexpr const char* LogTag = "Energy";        ///< Tag de log do monitor.
-    static constexpr float ShuntResistanceOhm = 0.1f;      ///< Resistência do shunt, em Ω.
+    static constexpr float ShuntResistanceOhm = 0.1f;      ///< Resistência do shunt do módulo INA226, em Ω (o INA228 usa 15 mΩ).
     static constexpr double SecondsPerHour = 3600.0;       ///< Conversão de A·s para A·h.
 };

@@ -65,6 +65,7 @@ class EnergyMonitor {
      * @brief Inicia o barramento I2C, configura o sensor e cria o mutex e a task de medição.
      *
      * Pode ser chamado de novo após uma falha: o que já foi criado é reaproveitado.
+     * Sempre coloca o sensor em modo contínuo, inclusive se ele ficou em shutdown por powerDown().
      *
      * @return true se a inicialização foi concluída; false se o barramento ou o sensor
      * não responderam, ou se faltou memória para o sensor, o mutex ou a task.
@@ -111,6 +112,23 @@ class EnergyMonitor {
      * false com monitoringInSleep false (INA226), que não mede o sono.
      */
     bool getSleepConsumption(EnergyMonitorData& consumption);
+
+    /**
+     * @brief Para a task de medição e coloca o sensor em modo shutdown, para economizar
+     * bateria no deep sleep.
+     *
+     * Os acumuladores das janelas são preservados na memória RTC. Depois desta chamada o
+     * monitor fica parado: as leituras retornam false até um novo begin(), que reconfigura
+     * o sensor em modo contínuo e recria a task. No wake do deep sleep o ESP32 reinicia e
+     * o begin() do firmware já faz isso. Chame saveWakeUpConsumption() antes.
+     *
+     * Com monitoringInSleep (INA228), o shutdown para os acumuladores de energia e carga do
+     * sensor: o sono seguinte não é medido e getSleepConsumption() retorna false no wake.
+     *
+     * @return true se o sensor entrou em shutdown; false se begin() não foi concluído ou se
+     * a escrita no sensor falhou (a task fica parada mesmo assim).
+     */
+    bool powerDown();
 
     /** @brief true se o monitor usa o INA228 e mede o deep sleep. */
     bool isMonitoringInSleep() const;

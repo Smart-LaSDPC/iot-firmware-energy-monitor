@@ -24,6 +24,7 @@ class BasicEnergyMonitor : public EnergyMonitorSensor {
 
     bool begin() override;
     bool readSample(double& currentA, double& voltageV) override;
+    bool powerDown() override;
 
   private:
     INA226 _sensor;
