@@ -122,9 +122,9 @@ bool EnergyMonitor::getConsumption(EnergyMonitorData& consumption, bool resetWin
 
     ESP_LOGI(
         LogTag,
-        "Consumption read: energy=%.6f J current=%.3f mA voltage=%.3f V charge=%.6f mAh window=%.2f ms",
+        "Consumption read: energy=%.6f J current=%.3f mA voltage=%.3f V charge=%.6f mAh window=%lu ms",
         consumption.energy, consumption.averageCurrent, consumption.averageVoltage,
-        consumption.accumulatedCharge, consumption.elapsedTime
+        consumption.accumulatedCharge, static_cast<unsigned long>(consumption.elapsedTime)
     );
     return true;
 }
@@ -190,9 +190,9 @@ bool EnergyMonitor::getSleepConsumption(EnergyMonitorData& consumption) {
 
     ESP_LOGI(
         LogTag,
-        "Sleep consumption read: energy=%.6f J current=%.3f mA voltage=%.3f V charge=%.6f mAh window=%.2f ms",
+        "Sleep consumption read: energy=%.6f J current=%.3f mA voltage=%.3f V charge=%.6f mAh window=%lu ms",
         consumption.energy, consumption.averageCurrent, consumption.averageVoltage,
-        consumption.accumulatedCharge, consumption.elapsedTime
+        consumption.accumulatedCharge, static_cast<unsigned long>(consumption.elapsedTime)
     );
     return true;
 }
@@ -266,8 +266,8 @@ void EnergyMonitor::addSleepToWindow() {
             xSemaphoreGive(_measureMutex);
 
             ESP_LOGD(
-                LogTag, "Sleep added to the consumption window: energy=%.6f J charge=%.6f mAh sleep=%.2f ms",
-                sleep.energy, sleep.accumulatedCharge, sleep.elapsedTime
+                LogTag, "Sleep added to the consumption window: energy=%.6f J charge=%.6f mAh sleep=%lu ms",
+                sleep.energy, sleep.accumulatedCharge, static_cast<unsigned long>(sleep.elapsedTime)
             );
         } else {
             ESP_LOGW(LogTag, "Sleep not added to the consumption window: no charge measured in sleep");
