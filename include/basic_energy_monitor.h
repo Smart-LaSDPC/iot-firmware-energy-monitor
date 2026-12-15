@@ -17,7 +17,7 @@ class BasicEnergyMonitor : public EnergyMonitorSensor {
   public:
     /**
      * @brief Constrói o sensor INA226.
-     * @param address Endereço I2C.
+     * @param address Primeiro endereço I2C tentado; depois são tentados 0x40, 0x41, 0x44 e 0x45.
      * @param wire Barramento I2C.
      */
     BasicEnergyMonitor(uint8_t address, TwoWire& wire);
@@ -27,5 +27,8 @@ class BasicEnergyMonitor : public EnergyMonitorSensor {
     bool powerDown() override;
 
   private:
+    bool findSensor();
+
+    TwoWire& _wire;
     INA226 _sensor;
 };
