@@ -43,7 +43,7 @@ class EnergyMonitor {
      * @param pinScl Pino SCL do barramento I2C.
      * @param monitorResolutionMs Intervalo de amostragem, em milissegundos.
      * @param monitoringInSleep true para usar o INA228 e medir o deep sleep; false para usar o INA226.
-     * @param address Endereço I2C do sensor; se o INA226 não responder nele, são tentados 0x40, 0x41, 0x44 e 0x45.
+     * @param address Endereço I2C do sensor; se o sensor não responder nele, são tentados 0x40, 0x41, 0x44 e 0x45.
      * @param wire Barramento I2C usado pelo sensor.
      */
     EnergyMonitor(

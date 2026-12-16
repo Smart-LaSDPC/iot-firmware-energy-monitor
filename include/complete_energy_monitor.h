@@ -18,7 +18,7 @@ class CompleteEnergyMonitor : public EnergyMonitorSensor {
   public:
     /**
      * @brief Constrói o sensor INA228.
-     * @param address Endereço I2C.
+     * @param address Primeiro endereço I2C tentado; depois são tentados 0x40, 0x41, 0x44 e 0x45.
      * @param wire Barramento I2C.
      */
     CompleteEnergyMonitor(uint8_t address, TwoWire& wire);
@@ -59,8 +59,10 @@ class CompleteEnergyMonitor : public EnergyMonitorSensor {
     /** @brief Última leitura dos acumuladores antes do sono (RTC), base da medida de sono no wake. */
     static SleepSnapshot sleepSnapshot;
 
+    bool findSensor();
     void computeSleepConsumption();
 
+    TwoWire& _wire;
     INA228 _sensor;
     bool _sleepConsumptionComputed = false;
     bool _sleepConsumptionValid = false;
