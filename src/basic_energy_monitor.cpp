@@ -3,13 +3,36 @@
 #include <esp_log.h>
 
 static constexpr float CurrentLsbMa = 25e-3f;
+static constexpr uint8_t Addresses[] = {0x40, 0x41, 0x44, 0x45};
 
 BasicEnergyMonitor::BasicEnergyMonitor(uint8_t address, TwoWire& wire)
-    : _sensor(address, &wire) {}
+    : _wire(wire),
+      _sensor(address, &wire) {}
+
+bool BasicEnergyMonitor::findSensor() {
+    if (this->_sensor.begin()) {
+        ESP_LOGI(LogTag, "INA226 found at address 0x%02X", this->_sensor.getAddress());
+        return true;
+    }
+
+    for (uint8_t address : Addresses) {
+        INA226 candidate(address, &this->_wire);
+        if (candidate.begin()) {
+            this->_sensor = candidate;
+            ESP_LOGI(LogTag, "INA226 found at address 0x%02X", address);
+            return true;
+        }
+    }
+
+    ESP_LOGE(
+        LogTag, "INA226 not found at addresses 0x%02X, 0x%02X, 0x%02X and 0x%02X",
+        Addresses[0], Addresses[1], Addresses[2], Addresses[3]
+    );
+    return false;
+}
 
 bool BasicEnergyMonitor::begin() {
-    if (!this->_sensor.begin()) {
-        ESP_LOGE(LogTag, "INA226 not found at address 0x%02X", this->_sensor.getAddress());
+    if (!this->findSensor()) {
         return false;
     }
 

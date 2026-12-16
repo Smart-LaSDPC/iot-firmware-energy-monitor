@@ -11,15 +11,38 @@
 
 static constexpr float Ina228ShuntResistanceOhm = 0.015f; // Shunt R015 do módulo INA228 (clone do Adafruit 5832)
 static constexpr float MaxCurrentA = 0.04096f / Ina228ShuntResistanceOhm; // Fundo de escala com ADCRANGE 1: 40,96 mV / 15 mΩ ≈ 2,73 A
+static constexpr uint8_t Addresses[] = {0x40, 0x41, 0x44, 0x45};
 
 RTC_DATA_ATTR CompleteEnergyMonitor::SleepSnapshot CompleteEnergyMonitor::sleepSnapshot = {};
 
 CompleteEnergyMonitor::CompleteEnergyMonitor(uint8_t address, TwoWire& wire)
-    : _sensor(address, &wire) {}
+    : _wire(wire),
+      _sensor(address, &wire) {}
+
+bool CompleteEnergyMonitor::findSensor() {
+    if (this->_sensor.begin()) {
+        ESP_LOGI(LogTag, "INA228 found at address 0x%02X", this->_sensor.getAddress());
+        return true;
+    }
+
+    for (uint8_t address : Addresses) {
+        INA228 candidate(address, &this->_wire);
+        if (candidate.begin()) {
+            this->_sensor = candidate;
+            ESP_LOGI(LogTag, "INA228 found at address 0x%02X", address);
+            return true;
+        }
+    }
+
+    ESP_LOGE(
+        LogTag, "INA228 not found at addresses 0x%02X, 0x%02X, 0x%02X and 0x%02X",
+        Addresses[0], Addresses[1], Addresses[2], Addresses[3]
+    );
+    return false;
+}
 
 bool CompleteEnergyMonitor::begin() {
-    if (!this->_sensor.begin()) {
-        ESP_LOGE(LogTag, "INA228 not found at address 0x%02X", this->_sensor.getAddress());
+    if (!this->findSensor()) {
         return false;
     }
 

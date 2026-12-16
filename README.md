@@ -28,7 +28,7 @@ O firmware sempre instancia `EnergyMonitor`. O argumento `monitoringInSleep` do 
 ```cpp
 #include "energy_monitor.h"
 
-static EnergyMonitor Monitor(21, 22);   // SDA, SCL; 10 ms, INA226, endereço 0x40 e Wire por padrão
+static EnergyMonitor Monitor(21, 22);   // SDA, SCL; 10 ms, INA226, endereço 0x40 (tenta também 0x41, 0x44 e 0x45) e Wire por padrão
 
 // O intervalo de amostragem (em ms) é o terceiro argumento:
 // static EnergyMonitor Monitor(21, 22, 20);
