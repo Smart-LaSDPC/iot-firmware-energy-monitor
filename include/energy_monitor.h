@@ -83,8 +83,9 @@ class EnergyMonitor {
     /**
      * @brief Lê as medidas da janela atual.
      *
-     * Com a medida de sono ligada (INA228 e monitoringInSleep), a janela também inclui o consumo dos deep sleeps desde o
-     * último reset dela: begin() soma a medida do último sono uma vez por boot. A janela do wake
+     * Com a medida de sono ligada (INA228 e monitoringInSleep), a janela também inclui o
+     * consumo dos deep sleeps desde o último reset dela: begin() soma a medida do último sono
+     * uma vez por boot. A janela do wake
      * (saveWakeUpConsumption()) não inclui o sono.
      *
      * @param consumption Recebe as medidas da janela.

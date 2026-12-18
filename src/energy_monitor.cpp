@@ -34,16 +34,12 @@ EnergyMonitor::EnergyMonitor(
 )
     : _wire(wire),
       _model(model),
-      // O INA226 não mede o sono: o pedido é ignorado e avisado em begin()
       _monitoringInSleep(monitoringInSleep && model == EnergyMonitorModel::INA228),
       _monitorResolutionMs(monitorResolutionMs),
       _sensor(createSensor(model, address, wire)),
+      _sleepRequestIgnored(monitoringInSleep && model != EnergyMonitorModel::INA228),
       _pinSda(pinSda),
-      _pinScl(pinScl) {
-    if (monitoringInSleep && !_monitoringInSleep) {
-        _sleepRequestIgnored = true;
-    }
-}
+      _pinScl(pinScl) {}
 
 EnergyMonitor::~EnergyMonitor() {
     this->stop();
