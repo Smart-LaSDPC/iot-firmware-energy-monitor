@@ -10,7 +10,7 @@
  * @brief Sensor de corrente e tensão amostrado pela task de EnergyMonitor.
  *
  * Não é usado diretamente pelo firmware: EnergyMonitor cria a implementação
- * conforme o argumento monitoringInSleep do construtor.
+ * conforme o argumento model do construtor.
  */
 class EnergyMonitorSensor {
   public:

@@ -16,10 +16,12 @@ Os acumuladores ficam na memória RTC, então a janela sobrevive ao deep sleep (
 
 ## Escolha do sensor
 
-O firmware sempre instancia `EnergyMonitor`. O argumento `monitoringInSleep` do construtor escolhe o sensor:
+O firmware sempre instancia `EnergyMonitor`. O argumento `model` do construtor (enum `EnergyMonitorModel`) escolhe o sensor:
 
-- `false` (padrão): INA226, pelo `BasicEnergyMonitor`, com a configuração anterior desta biblioteca. Não mede o deep sleep.
-- `true`: INA228, pelo `CompleteEnergyMonitor`, que também mede o último deep sleep pelos acumuladores do sensor.
+- `EnergyMonitorModel::INA226` (padrão): `BasicEnergyMonitor`, com a configuração anterior desta biblioteca. Não mede o deep sleep.
+- `EnergyMonitorModel::INA228`: `CompleteEnergyMonitor`.
+
+O argumento seguinte, `monitoringInSleep`, liga a medida do último deep sleep pelos acumuladores do sensor. Só tem efeito com o INA228: com o INA226 é ignorado, com um aviso no `begin()`. O INA228 com `monitoringInSleep` false mede só o tempo acordado, como o INA226.
 
 `EnergyMonitor` contém a task, o mutex e as janelas, e cria o sensor no construtor. `BasicEnergyMonitor` e `CompleteEnergyMonitor` implementam a interface interna `EnergyMonitorSensor` e não são usados diretamente.
 
@@ -53,11 +55,12 @@ void loop() {
 - `resetConsumption()`: inicia uma nova janela sem ler.
 - `saveWakeUpConsumption()`: lê e zera a janela do wake (independente da janela de `getConsumption()`) e guarda o resultado na memória RTC. Chame antes do deep sleep.
 - `getWakeUpConsumption(consumption)`: lê o consumo do wake anterior, guardado por `saveWakeUpConsumption()`. Retorna `false` após power-on/reset, até o primeiro save com amostras.
-- `getSleepConsumption(consumption)`: lê o que o INA228 acumulou no último deep sleep (ver abaixo). Com `monitoringInSleep` false, sempre retorna `false`.
-- `isMonitoringInSleep()`: `true` quando o monitor usa o INA228.
+- `getSleepConsumption(consumption)`: lê o que o INA228 acumulou no último deep sleep (ver abaixo). Sem a medida de sono (INA226, ou `monitoringInSleep` false), sempre retorna `false`.
+- `isMonitoringInSleep()`: `true` quando o monitor mede o deep sleep (INA228 com `monitoringInSleep`).
+- `getModel()` e `getModelName()`: sensor instanciado, como `EnergyMonitorModel` e como texto (`"INA226"` ou `"INA228"`).
 - `powerDown()`: para a task de medição e coloca o sensor em shutdown (ver abaixo). Retorna `false`, com log de erro, antes de `begin()` ou se a escrita no sensor falhar.
 
-Para o INA228, passe `true` em `monitoringInSleep`, depois do intervalo: `EnergyMonitor Monitor(21, 22, 10, true);`. O resto da API é igual.
+Para o INA228, passe o modelo depois do intervalo: `EnergyMonitor Monitor(21, 22, 10, EnergyMonitorModel::INA228);`. Para medir também o sono: `EnergyMonitor Monitor(21, 22, 10, EnergyMonitorModel::INA228, true);`. O resto da API é igual.
 
 ## Desligamento do sensor
 
@@ -86,7 +89,7 @@ esp_deep_sleep_start();
 
 `CompleteEnergyMonitor` usa o shunt de 15 mΩ (R015) do módulo INA228 (clone do Adafruit 5832), ADCRANGE 1 (±40,96 mV), corrente máxima de ≈ 2,73 A, LSB de corrente de ≈ 5,21 µA, de potência de ≈ 16,7 µW e de energia de ≈ 267 µJ, conversões de 540 µs para barramento e shunt, média de 4 amostras e modo contínuo de barramento + shunt.
 
-Com `monitoringInSleep` true, `getSleepConsumption(consumption)` lê a energia e a carga acumuladas pelo hardware enquanto o ESP32 esteve em deep sleep. Ela só é válida após wake de deep sleep quando o INA228 permaneceu alimentado e fora de shutdown (sem `powerDown()`), os acumuladores não foram reiniciados e o snapshot anterior pode ser confirmado.
+Com o INA228 e `monitoringInSleep` true, `getSleepConsumption(consumption)` lê a energia e a carga acumuladas pelo hardware enquanto o ESP32 esteve em deep sleep. Ela só é válida após wake de deep sleep quando o INA228 permaneceu alimentado e fora de shutdown (sem `powerDown()`), os acumuladores não foram reiniciados e o snapshot anterior pode ser confirmado.
 
 A janela de sono vai da última amostra anterior ao sono até `begin()` após o wake. Pode incluir até um período de 10 ms antes do sono e o tempo de inicialização até `begin()`. O INA228 consome aproximadamente 0,64 mA em operação contínua durante o sono. O clock lento RTC pode afetar `elapsedTime` e a corrente média calculada. O primeiro boot após power-on não tem medida de sono.
 
