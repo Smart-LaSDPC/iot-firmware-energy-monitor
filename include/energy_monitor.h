@@ -13,6 +13,12 @@
 
 class EnergyMonitorSensor;
 
+/** @brief Modelo do sensor instanciado pelo monitor. */
+enum class EnergyMonitorModel : uint8_t {
+    INA226,     ///< BasicEnergyMonitor; não mede o deep sleep.
+    INA228      ///< CompleteEnergyMonitor; mede o deep sleep se monitoringInSleep for true.
+};
+
 /** @brief Consumo de uma janela. */
 struct EnergyMonitorData {
     float energy;               ///< Energia consumida, em J.
@@ -26,9 +32,9 @@ struct EnergyMonitorData {
  * @brief Monitor que amostra periodicamente um sensor e acumula as medidas
  * da janela atual, que vai do último reset até a leitura.
  *
- * O sensor é escolhido no construtor: com monitoringInSleep false, usa o INA226
- * (BasicEnergyMonitor), sem medida de sono; com true, usa o INA228
- * (CompleteEnergyMonitor), que também mede o último deep sleep.
+ * O sensor é escolhido no construtor pelo argumento model: INA226 (BasicEnergyMonitor) ou
+ * INA228 (CompleteEnergyMonitor). A medida do último deep sleep é ligada por monitoringInSleep
+ * e só existe com o INA228; com o INA226 o argumento é ignorado.
  *
  * Os acumuladores ficam na memória RTC, então a janela sobrevive ao deep sleep. Por
  * isso só uma instância deve existir: todas compartilham os mesmos acumuladores.
@@ -42,7 +48,8 @@ class EnergyMonitor {
      * @param pinSda Pino SDA do barramento I2C.
      * @param pinScl Pino SCL do barramento I2C.
      * @param monitorResolutionMs Intervalo de amostragem, em milissegundos.
-     * @param monitoringInSleep true para usar o INA228 e medir o deep sleep; false para usar o INA226.
+     * @param model Sensor instanciado: EnergyMonitorModel::INA226 ou EnergyMonitorModel::INA228.
+     * @param monitoringInSleep true para medir o deep sleep; só tem efeito com o INA228.
      * @param address Endereço I2C do sensor; se o sensor não responder nele, são tentados 0x40, 0x41, 0x44 e 0x45.
      * @param wire Barramento I2C usado pelo sensor.
      */
@@ -50,6 +57,7 @@ class EnergyMonitor {
         int pinSda,
         int pinScl,
         unsigned long monitorResolutionMs = 10,
+        EnergyMonitorModel model = EnergyMonitorModel::INA226,
         bool monitoringInSleep = false,
         uint8_t address = 0x40,
         TwoWire& wire = Wire
@@ -75,7 +83,7 @@ class EnergyMonitor {
     /**
      * @brief Lê as medidas da janela atual.
      *
-     * Com monitoringInSleep (INA228), a janela também inclui o consumo dos deep sleeps desde o
+     * Com a medida de sono ligada (INA228 e monitoringInSleep), a janela também inclui o consumo dos deep sleeps desde o
      * último reset dela: begin() soma a medida do último sono uma vez por boot. A janela do wake
      * (saveWakeUpConsumption()) não inclui o sono.
      *
@@ -108,8 +116,8 @@ class EnergyMonitor {
      * @brief Lê o que o INA228 acumulou no último deep sleep.
      *
      * @param consumption Recebe as medidas da janela de sono.
-     * @return true somente com monitoringInSleep, após begin() e em um wake válido de deep sleep;
-     * false com monitoringInSleep false (INA226), que não mede o sono.
+     * @return true somente com a medida de sono ligada, após begin() e em um wake válido de deep sleep;
+     * false com o INA226 ou com monitoringInSleep false.
      */
     bool getSleepConsumption(EnergyMonitorData& consumption);
 
@@ -122,7 +130,7 @@ class EnergyMonitor {
      * o sensor em modo contínuo e recria a task. No wake do deep sleep o ESP32 reinicia e
      * o begin() do firmware já faz isso. Chame saveWakeUpConsumption() antes.
      *
-     * Com monitoringInSleep (INA228), o shutdown para os acumuladores de energia e carga do
+     * Com o INA228, o shutdown para os acumuladores de energia e carga do
      * sensor: o sono seguinte não é medido e getSleepConsumption() retorna false no wake.
      *
      * @return true se o sensor entrou em shutdown; false se begin() não foi concluído ou se
@@ -130,8 +138,14 @@ class EnergyMonitor {
      */
     bool powerDown();
 
-    /** @brief true se o monitor usa o INA228 e mede o deep sleep. */
+    /** @brief true se o monitor mede o deep sleep (INA228 com monitoringInSleep). */
     bool isMonitoringInSleep() const;
+
+    /** @brief Sensor instanciado pelo monitor. */
+    EnergyMonitorModel getModel() const;
+
+    /** @brief Nome do sensor ("INA226" ou "INA228"), para logs. */
+    const char* getModelName() const;
 
     /** @brief Energia consumida na janela atual, em J, sem iniciar uma nova janela. */
     float getEnergy();
@@ -164,6 +178,7 @@ class EnergyMonitor {
     static constexpr UBaseType_t MeasureTaskPriority = 1;
 
     TwoWire& _wire;
+    const EnergyMonitorModel _model;
     const bool _monitoringInSleep;
     unsigned long _monitorResolutionMs;
     std::unique_ptr<EnergyMonitorSensor> _sensor;
@@ -192,6 +207,9 @@ class EnergyMonitor {
 
     /** @brief true depois que addSleepToWindow() rodou neste boot, para o sono não ser somado de novo. */
     bool _sleepAddedToWindow = false;
+
+    /** @brief true se monitoringInSleep foi pedido com o INA226, que não mede o sono. */
+    bool _sleepRequestIgnored = false;
 
     int _pinSda = 0;
     int _pinScl = 0;

@@ -11,7 +11,7 @@ static constexpr int PinScl = 22;
 static constexpr unsigned long MonitorResolutionMs = 10;
 static constexpr bool MonitoringInSleep = true;
 
-static EnergyMonitor Monitor(PinSda, PinScl, MonitorResolutionMs, MonitoringInSleep);
+static EnergyMonitor Monitor(PinSda, PinScl, MonitorResolutionMs, EnergyMonitorModel::INA228, MonitoringInSleep);
 
 void setup() {
     Serial.begin(115200);

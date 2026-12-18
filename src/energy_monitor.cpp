@@ -10,8 +10,8 @@
 static constexpr const char* LogTag = EnergyMonitorSensor::LogTag;
 static constexpr double SecondsPerHour = EnergyMonitorSensor::SecondsPerHour;
 
-static EnergyMonitorSensor* createSensor(bool monitoringInSleep, uint8_t address, TwoWire& wire) {
-    if (monitoringInSleep) {
+static EnergyMonitorSensor* createSensor(EnergyMonitorModel model, uint8_t address, TwoWire& wire) {
+    if (model == EnergyMonitorModel::INA228) {
         return new (std::nothrow) CompleteEnergyMonitor(address, wire);
     } else {
         return new (std::nothrow) BasicEnergyMonitor(address, wire);
@@ -27,16 +27,23 @@ EnergyMonitor::EnergyMonitor(
     int pinSda,
     int pinScl,
     unsigned long monitorResolutionMs,
+    EnergyMonitorModel model,
     bool monitoringInSleep,
     uint8_t address,
     TwoWire& wire
 )
     : _wire(wire),
-      _monitoringInSleep(monitoringInSleep),
+      _model(model),
+      // O INA226 não mede o sono: o pedido é ignorado e avisado em begin()
+      _monitoringInSleep(monitoringInSleep && model == EnergyMonitorModel::INA228),
       _monitorResolutionMs(monitorResolutionMs),
-      _sensor(createSensor(monitoringInSleep, address, wire)),
+      _sensor(createSensor(model, address, wire)),
       _pinSda(pinSda),
-      _pinScl(pinScl) {}
+      _pinScl(pinScl) {
+    if (monitoringInSleep && !_monitoringInSleep) {
+        _sleepRequestIgnored = true;
+    }
+}
 
 EnergyMonitor::~EnergyMonitor() {
     this->stop();
@@ -65,7 +72,7 @@ bool EnergyMonitor::begin() {
     }
 
     if (_sensor == nullptr) {
-        ESP_LOGE(LogTag, "Failed to allocate %s sensor", _monitoringInSleep ? "INA228" : "INA226");
+        ESP_LOGE(LogTag, "Failed to allocate %s sensor", this->getModelName());
         return false;
     }
 
@@ -87,7 +94,7 @@ bool EnergyMonitor::begin() {
         return false;
     }
 
-    if (!_sleepAddedToWindow) {
+    if (!_sleepAddedToWindow && _monitoringInSleep) {
         this->addSleepToWindow();
     }
 
@@ -108,9 +115,12 @@ bool EnergyMonitor::begin() {
     _beginCalled = true;
     ESP_LOGI(
         LogTag,
-        "Energy monitor started: sensor=%s SDA=%d SCL=%d period=%lu ms",
-        _monitoringInSleep ? "INA228" : "INA226", _pinSda, _pinScl, _monitorResolutionMs
+        "Energy monitor started: sensor=%s sleep=%s SDA=%d SCL=%d period=%lu ms",
+        this->getModelName(), _monitoringInSleep ? "on" : "off", _pinSda, _pinScl, _monitorResolutionMs
     );
+    if (_sleepRequestIgnored) {
+        ESP_LOGW(LogTag, "Sleep monitoring ignored: the INA226 does not measure deep sleep");
+    }
     return true;
 }
 
@@ -174,7 +184,7 @@ bool EnergyMonitor::getWakeUpConsumption(EnergyMonitorData& consumption) {
 
 bool EnergyMonitor::getSleepConsumption(EnergyMonitorData& consumption) {
     if (!_monitoringInSleep) {
-        ESP_LOGD(LogTag, "Sleep consumption unavailable: monitoring in sleep disabled (INA226)");
+        ESP_LOGD(LogTag, "Sleep consumption unavailable: monitoring in sleep disabled (sensor=%s)", this->getModelName());
         return false;
     }
 
@@ -209,7 +219,7 @@ bool EnergyMonitor::powerDown() {
         xSemaphoreGive(_measureMutex);
 
         if (sensorPoweredDown) {
-            ESP_LOGI(LogTag, "Energy monitor powered down: sensor=%s", _monitoringInSleep ? "INA228" : "INA226");
+            ESP_LOGI(LogTag, "Energy monitor powered down: sensor=%s", this->getModelName());
             return true;
         } else {
             ESP_LOGE(LogTag, "Power down failed: sensor did not enter shutdown mode");
@@ -223,6 +233,14 @@ bool EnergyMonitor::powerDown() {
 
 bool EnergyMonitor::isMonitoringInSleep() const {
     return _monitoringInSleep;
+}
+
+EnergyMonitorModel EnergyMonitor::getModel() const {
+    return _model;
+}
+
+const char* EnergyMonitor::getModelName() const {
+    return _model == EnergyMonitorModel::INA228 ? "INA228" : "INA226";
 }
 
 float EnergyMonitor::getEnergy() {

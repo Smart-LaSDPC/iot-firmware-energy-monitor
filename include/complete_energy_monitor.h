@@ -8,7 +8,7 @@
 #include <INA228.h>
 
 /**
- * @brief Implementação INA228, criada por EnergyMonitor quando monitoringInSleep é true.
+ * @brief Implementação INA228, criada por EnergyMonitor com EnergyMonitorModel::INA228.
  *
  * A medida de sono usa os acumuladores de hardware do INA228 e um snapshot persistente
  * na memória RTC. A janela inclui até um período de 10 ms antes do sono e o boot até begin().

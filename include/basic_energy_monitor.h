@@ -8,7 +8,7 @@
 #include <INA226.h>
 
 /**
- * @brief Implementação INA226, criada por EnergyMonitor quando monitoringInSleep é false.
+ * @brief Implementação INA226, criada por EnergyMonitor com EnergyMonitorModel::INA226.
  *
  * Configura shunt de 0,1 Ω, LSB de 25 µA, conversões de 588 µs,
  * média de 4 amostras e modo contínuo corrente + tensão.
