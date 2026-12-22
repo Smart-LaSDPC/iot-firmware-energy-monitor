@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <new>
+#include <utility>
 #include <esp_timer.h>
 #include <esp_log.h>
 
@@ -33,6 +34,7 @@ EnergyMonitor::EnergyMonitor(
     TwoWire& wire
 )
     : _wire(wire),
+      _address(address),
       _model(model),
       _monitoringInSleep(monitoringInSleep && model == EnergyMonitorModel::INA228),
       _monitorResolutionMs(monitorResolutionMs),
@@ -120,6 +122,72 @@ bool EnergyMonitor::begin() {
     return true;
 }
 
+bool EnergyMonitor::configure(EnergyMonitorModel model, unsigned long monitorResolutionMs, bool monitoringInSleep) {
+    if (monitorResolutionMs == 0) {
+        ESP_LOGE(LogTag, "Configuration rejected: period=0 ms");
+        return false;
+    }
+
+    std::unique_ptr<EnergyMonitorSensor> newSensor;
+    if (model != _model) {
+        newSensor.reset(createSensor(model, _address, _wire));
+        if (newSensor == nullptr) {
+            ESP_LOGE(LogTag, "Configuration rejected: failed to allocate the new sensor");
+            return false;
+        }
+    }
+
+    _monitorResolutionMs = monitorResolutionMs;
+    _monitoringInSleep = monitoringInSleep && model == EnergyMonitorModel::INA228;
+    _sleepRequestIgnored = monitoringInSleep && model != EnergyMonitorModel::INA228;
+
+    if (newSensor == nullptr) {
+        ESP_LOGI(
+            LogTag, "Energy monitor configured, sensor kept: sensor=%s sleep=%s period=%lu ms",
+            this->getModelName(), _monitoringInSleep ? "on" : "off", monitorResolutionMs
+        );
+        return true;
+    }
+
+    if (_measureMutex == nullptr) {
+        _model = model;
+        _sensor = std::move(newSensor);
+        ESP_LOGI(
+            LogTag, "Energy monitor configured before start: sensor=%s sleep=%s period=%lu ms",
+            this->getModelName(), _monitoringInSleep ? "on" : "off", monitorResolutionMs
+        );
+        return true;
+    }
+
+    // O mutex fica tomado até o fim do begin(): um powerDown() concorrente espera e desliga o sensor já trocado
+    xSemaphoreTake(_measureMutex, portMAX_DELAY);
+    const bool wasStarted = _beginCalled;
+    if (wasStarted) {
+        vTaskDelete(_measureTaskHandle);
+        _measureTaskHandle = nullptr;
+        _beginCalled = false;
+        if (!_sensor->powerDown()) {
+            ESP_LOGW(LogTag, "Previous sensor did not enter shutdown mode");
+        }
+    }
+    _model = model;
+    _sensor = std::move(newSensor);
+    _accumulators = {};
+    _wakeUpAccumulators = {};
+    // O último sono foi medido pelo sensor anterior: não entra na janela do novo
+    _sleepAddedToWindow = true;
+
+    bool configured = true;
+    if (wasStarted) {
+        configured = this->begin();
+    } else {
+        ESP_LOGI(LogTag, "Sensor changed to %s with the monitor stopped, waiting for begin()", this->getModelName());
+    }
+    xSemaphoreGive(_measureMutex);
+
+    return configured;
+}
+
 bool EnergyMonitor::getConsumption(EnergyMonitorData& consumption, bool resetWindow) {
     if (!this->readConsumption(_accumulators, consumption, resetWindow)) {
         ESP_LOGE(LogTag, "Consumption read failed: monitor not started");
@@ -204,8 +272,13 @@ bool EnergyMonitor::getSleepConsumption(EnergyMonitorData& consumption) {
 }
 
 bool EnergyMonitor::powerDown() {
+    if (_measureMutex == nullptr) {
+        ESP_LOGE(LogTag, "Power down failed: monitor never started");
+        return false;
+    }
+
+    xSemaphoreTake(_measureMutex, portMAX_DELAY);
     if (_beginCalled) {
-        xSemaphoreTake(_measureMutex, portMAX_DELAY);
         if (_measureTaskHandle != nullptr) {
             vTaskDelete(_measureTaskHandle);
             _measureTaskHandle = nullptr;
@@ -222,6 +295,7 @@ bool EnergyMonitor::powerDown() {
             return false;
         }
     } else {
+        xSemaphoreGive(_measureMutex);
         ESP_LOGE(LogTag, "Power down failed: monitor not started");
         return false;
     }

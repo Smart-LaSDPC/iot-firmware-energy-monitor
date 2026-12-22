@@ -32,9 +32,9 @@ struct EnergyMonitorData {
  * @brief Monitor que amostra periodicamente um sensor e acumula as medidas
  * da janela atual, que vai do último reset até a leitura.
  *
- * O sensor é escolhido no construtor pelo argumento model: INA226 (BasicEnergyMonitor) ou
- * INA228 (CompleteEnergyMonitor). A medida do último deep sleep é ligada por monitoringInSleep
- * e só existe com o INA228; com o INA226 o argumento é ignorado.
+ * O sensor é escolhido no construtor pelo argumento model e pode ser trocado por configure():
+ * INA226 (BasicEnergyMonitor) ou INA228 (CompleteEnergyMonitor). A medida do último deep sleep é
+ * ligada por monitoringInSleep e só existe com o INA228; com o INA226 o argumento é ignorado.
  *
  * Os acumuladores ficam na memória RTC, então a janela sobrevive ao deep sleep. Por
  * isso só uma instância deve existir: todas compartilham os mesmos acumuladores.
@@ -76,9 +76,25 @@ class EnergyMonitor {
      * Sempre coloca o sensor em modo contínuo, inclusive se ele ficou em shutdown por powerDown().
      *
      * @return true se a inicialização foi concluída; false se o barramento ou o sensor
-     * não responderam, ou se faltou memória para o sensor, o mutex ou a task.
+     * não responderam, se o chip encontrado não é o modelo escolhido, ou se faltou memória
+     * para o sensor, o mutex ou a task.
      */
     bool begin();
+
+    /**
+     * @brief Troca o sensor, o intervalo de amostragem e a medida de sono em tempo de execução.
+     *
+     * Antes de begin(), só guarda os valores. Depois, o intervalo e a medida de sono mudam sem parar o
+     * monitor; o intervalo novo vale após a amostra em curso. Trocar o modelo põe o sensor antigo em
+     * shutdown, zera as janelas de consumo (medidas com o sensor errado) e chama begin() para o novo.
+     *
+     * @param model Sensor a usar.
+     * @param monitorResolutionMs Intervalo de amostragem, em ms; mínimo 1.
+     * @param monitoringInSleep true para medir o deep sleep; ignorado com o INA226.
+     * @return true se a configuração está em vigor; false se o intervalo é 0, se faltou memória ou se o
+     * novo sensor não iniciou (begin() pode ser chamado de novo).
+     */
+    bool configure(EnergyMonitorModel model, unsigned long monitorResolutionMs, bool monitoringInSleep);
 
     /**
      * @brief Lê as medidas da janela atual.
@@ -179,9 +195,10 @@ class EnergyMonitor {
     static constexpr UBaseType_t MeasureTaskPriority = 1;
 
     TwoWire& _wire;
-    const EnergyMonitorModel _model;
-    const bool _monitoringInSleep;
-    unsigned long _monitorResolutionMs;
+    const uint8_t _address;
+    EnergyMonitorModel _model;
+    volatile bool _monitoringInSleep;
+    volatile unsigned long _monitorResolutionMs;
     std::unique_ptr<EnergyMonitorSensor> _sensor;
     bool _beginCalled = false;
 
