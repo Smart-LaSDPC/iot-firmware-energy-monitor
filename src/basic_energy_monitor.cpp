@@ -4,20 +4,37 @@
 
 static constexpr float CurrentLsbMa = 25e-3f;
 static constexpr uint8_t Addresses[] = {0x40, 0x41, 0x44, 0x45};
+static constexpr uint16_t Ina226DieId = 0x2260;
+static constexpr const char* LogTag = EnergyMonitorSensor::LogTag;
 
 BasicEnergyMonitor::BasicEnergyMonitor(uint8_t address, TwoWire& wire)
     : _wire(wire),
       _sensor(address, &wire) {}
 
+static bool isIna226(INA226& sensor) {
+    if (sensor.begin()) {
+        const uint16_t dieId = sensor.getDieID();
+        if (dieId == Ina226DieId) {
+            return true;
+        } else {
+            ESP_LOGW(LogTag, "Device at address 0x%02X is not an INA226: die ID=0x%04X", sensor.getAddress(), dieId);
+            return false;
+        }
+    } else {
+        ESP_LOGD(LogTag, "No device at address 0x%02X", sensor.getAddress());
+        return false;
+    }
+}
+
 bool BasicEnergyMonitor::findSensor() {
-    if (this->_sensor.begin()) {
+    if (isIna226(this->_sensor)) {
         ESP_LOGI(LogTag, "INA226 found at address 0x%02X", this->_sensor.getAddress());
         return true;
     }
 
     for (uint8_t address : Addresses) {
         INA226 candidate(address, &this->_wire);
-        if (candidate.begin()) {
+        if (isIna226(candidate)) {
             this->_sensor = candidate;
             ESP_LOGI(LogTag, "INA226 found at address 0x%02X", address);
             return true;
