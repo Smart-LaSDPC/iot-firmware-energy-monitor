@@ -12,6 +12,8 @@
 static constexpr float Ina228ShuntResistanceOhm = 0.015f; // Shunt R015 do módulo INA228 (clone do Adafruit 5832)
 static constexpr float MaxCurrentA = 0.04096f / Ina228ShuntResistanceOhm; // Fundo de escala com ADCRANGE 1: 40,96 mV / 15 mΩ ≈ 2,73 A
 static constexpr uint8_t Addresses[] = {0x40, 0x41, 0x44, 0x45};
+static constexpr uint16_t Ina228DieId = 0x228;
+static constexpr const char* LogTag = EnergyMonitorSensor::LogTag;
 
 RTC_DATA_ATTR CompleteEnergyMonitor::SleepSnapshot CompleteEnergyMonitor::sleepSnapshot = {};
 
@@ -19,15 +21,30 @@ CompleteEnergyMonitor::CompleteEnergyMonitor(uint8_t address, TwoWire& wire)
     : _wire(wire),
       _sensor(address, &wire) {}
 
+static bool isIna228(INA228& sensor) {
+    if (sensor.begin()) {
+        const uint16_t dieId = sensor.getDieID();
+        if (dieId == Ina228DieId) {
+            return true;
+        } else {
+            ESP_LOGW(LogTag, "Device at address 0x%02X is not an INA228: die ID=0x%03X", sensor.getAddress(), dieId);
+            return false;
+        }
+    } else {
+        ESP_LOGD(LogTag, "No device at address 0x%02X", sensor.getAddress());
+        return false;
+    }
+}
+
 bool CompleteEnergyMonitor::findSensor() {
-    if (this->_sensor.begin()) {
+    if (isIna228(this->_sensor)) {
         ESP_LOGI(LogTag, "INA228 found at address 0x%02X", this->_sensor.getAddress());
         return true;
     }
 
     for (uint8_t address : Addresses) {
         INA228 candidate(address, &this->_wire);
-        if (candidate.begin()) {
+        if (isIna228(candidate)) {
             this->_sensor = candidate;
             ESP_LOGI(LogTag, "INA228 found at address 0x%02X", address);
             return true;
@@ -65,6 +82,9 @@ bool CompleteEnergyMonitor::begin() {
         ESP_LOGE(LogTag, "Failed to clear INA228 energy and charge accumulators");
         return false;
     }
+
+    // O chip guarda o CONVDLY enquanto tiver alimentação: zera o que uma configuração anterior tenha deixado
+    this->_sensor.setConversionDelay(0);
 
     if (!this->_sensor.setBusVoltageConversionTime(INA228_540_us)) {
         ESP_LOGE(LogTag, "Failed to set INA228 bus voltage conversion time");
