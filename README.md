@@ -58,6 +58,8 @@ void loop() {
 - `getSleepConsumption(consumption)`: lê o que o INA228 acumulou no último deep sleep (ver abaixo). Sem a medida de sono (INA226, ou `monitoringInSleep` false), sempre retorna `false`.
 - `isMonitoringInSleep()`: `true` quando o monitor mede o deep sleep (INA228 com `monitoringInSleep`).
 - `getModel()` e `getModelName()`: sensor instanciado, como `EnergyMonitorModel` e como texto (`"INA226"` ou `"INA228"`).
+- `configure(model, monitorResolutionMs, monitoringInSleep)`: troca o sensor, o intervalo e a medida de sono em execução. Trocar o modelo zera as janelas de consumo e reinicia o monitor; os outros dois mudam sem parar, e o intervalo novo vale após a amostra em curso.
+- `begin()` confere o die ID do chip (INA226 `0x2260`, INA228 `0x228`): os dois usam os mesmos endereços I2C, e um chip diferente do modelo escolhido não é iniciado.
 - `powerDown()`: para a task de medição e coloca o sensor em shutdown (ver abaixo). Retorna `false`, com log de erro, antes de `begin()` ou se a escrita no sensor falhar.
 
 Para o INA228, passe o modelo depois do intervalo: `EnergyMonitor Monitor(21, 22, 10, EnergyMonitorModel::INA228);`. Para medir também o sono: `EnergyMonitor Monitor(21, 22, 10, EnergyMonitorModel::INA228, true);`. O resto da API é igual.
