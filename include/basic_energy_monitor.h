@@ -10,8 +10,8 @@
 /**
  * @brief Implementação INA226, criada por EnergyMonitor com EnergyMonitorModel::INA226.
  *
- * Configura shunt de 0,1 Ω, LSB de 25 µA, conversões de 588 µs,
- * média de 4 amostras e modo contínuo corrente + tensão.
+ * Configura shunt de 0,1 Ω, LSB de 25 µA e modo contínuo corrente + tensão. Por padrão,
+ * conversões de 588 µs e média de 4 amostras, trocadas por EnergyMonitor::configure().
  */
 class BasicEnergyMonitor : public EnergyMonitorSensor {
   public:
@@ -23,6 +23,7 @@ class BasicEnergyMonitor : public EnergyMonitorSensor {
     BasicEnergyMonitor(uint8_t address, TwoWire& wire);
 
     bool begin() override;
+    bool applyConversion() override;
     bool readSample(double& currentA, double& voltageV) override;
     bool powerDown() override;
 

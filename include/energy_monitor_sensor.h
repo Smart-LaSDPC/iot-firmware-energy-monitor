@@ -20,6 +20,22 @@ class EnergyMonitorSensor {
     virtual bool begin() = 0;
 
     /**
+     * @brief Guarda a média e o tempo de conversão, escritos no sensor por begin() ou applyConversion().
+     * @param average Índice da média, de 0 a EnergyMonitor::MaxConversionIndex.
+     * @param conversionTime Índice do tempo de conversão, ou EnergyMonitor::SensorConversionTime para o padrão do sensor.
+     */
+    void setConversion(uint8_t average, uint8_t conversionTime) {
+        _average = average;
+        _conversionTime = conversionTime;
+    }
+
+    /**
+     * @brief Escreve no sensor a média e o tempo de conversão guardados; os acumuladores não mudam.
+     * @return true se as escritas foram aceitas pelo sensor.
+     */
+    virtual bool applyConversion() = 0;
+
+    /**
      * @brief Lê uma amostra nova do sensor.
      * @param currentA Corrente em A.
      * @param voltageV Tensão de barramento em V.
@@ -49,4 +65,8 @@ class EnergyMonitorSensor {
     static constexpr const char* LogTag = "Energy";        ///< Tag de log do monitor.
     static constexpr float ShuntResistanceOhm = 0.1f;      ///< Resistência do shunt do módulo INA226, em Ω (o INA228 usa 15 mΩ).
     static constexpr double SecondsPerHour = 3600.0;       ///< Conversão de A·s para A·h.
+
+  protected:
+    uint8_t _average = EnergyMonitor::DefaultAverage;
+    uint8_t _conversionTime = EnergyMonitor::SensorConversionTime;
 };

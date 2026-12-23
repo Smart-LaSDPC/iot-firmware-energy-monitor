@@ -36,6 +36,8 @@ class CompleteEnergyMonitor : public EnergyMonitorSensor {
      */
     bool powerDown() override;
 
+    bool applyConversion() override;
+
     /**
      * @brief Retorna a medida acumulada pelo INA228 enquanto o ESP32 dormiu.
      *
