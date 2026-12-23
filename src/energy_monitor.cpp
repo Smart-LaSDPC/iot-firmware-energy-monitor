@@ -122,9 +122,47 @@ bool EnergyMonitor::begin() {
     return true;
 }
 
-bool EnergyMonitor::configure(EnergyMonitorModel model, unsigned long monitorResolutionMs, bool monitoringInSleep) {
+bool EnergyMonitor::updateConversion(uint8_t average, uint8_t conversionTime) {
+    if (average == _average && conversionTime == _conversionTime && !_conversionFailed) {
+        return true;
+    }
+
+    _average = average;
+    _conversionTime = conversionTime;
+
+    if (_sensor == nullptr) {
+        ESP_LOGE(LogTag, "Conversion settings not applied: %s sensor not allocated", this->getModelName());
+        return false;
+    }
+
+    // Sem o mutex, begin() ainda não terminou e escreve os valores guardados
+    if (_measureMutex == nullptr) {
+        _sensor->setConversion(average, conversionTime);
+        return true;
+    }
+
+    xSemaphoreTake(_measureMutex, portMAX_DELAY);
+    _sensor->setConversion(average, conversionTime);
+    _conversionFailed = _beginCalled && !_sensor->applyConversion();
+    xSemaphoreGive(_measureMutex);
+
+    return !_conversionFailed;
+}
+
+bool EnergyMonitor::configure(
+    EnergyMonitorModel model,
+    unsigned long monitorResolutionMs,
+    bool monitoringInSleep,
+    uint8_t average,
+    uint8_t conversionTime
+) {
     if (monitorResolutionMs == 0) {
         ESP_LOGE(LogTag, "Configuration rejected: period=0 ms");
+        return false;
+    }
+
+    if (average > MaxConversionIndex || (conversionTime > MaxConversionIndex && conversionTime != SensorConversionTime)) {
+        ESP_LOGE(LogTag, "Configuration rejected: average=%u conversion=%u max=%u", average, conversionTime, MaxConversionIndex);
         return false;
     }
 
@@ -135,6 +173,7 @@ bool EnergyMonitor::configure(EnergyMonitorModel model, unsigned long monitorRes
             ESP_LOGE(LogTag, "Configuration rejected: failed to allocate the new sensor");
             return false;
         }
+        newSensor->setConversion(average, conversionTime);
     }
 
     _monitorResolutionMs = monitorResolutionMs;
@@ -142,12 +181,19 @@ bool EnergyMonitor::configure(EnergyMonitorModel model, unsigned long monitorRes
     _sleepRequestIgnored = monitoringInSleep && model != EnergyMonitorModel::INA228;
 
     if (newSensor == nullptr) {
+        if (!this->updateConversion(average, conversionTime)) {
+            return false;
+        }
         ESP_LOGI(
-            LogTag, "Energy monitor configured, sensor kept: sensor=%s sleep=%s period=%lu ms",
-            this->getModelName(), _monitoringInSleep ? "on" : "off", monitorResolutionMs
+            LogTag, "Energy monitor configured, sensor kept: sensor=%s sleep=%s period=%lu ms average=%u conversion=%u",
+            this->getModelName(), _monitoringInSleep ? "on" : "off", monitorResolutionMs, average, conversionTime
         );
         return true;
     }
+
+    _average = average;
+    _conversionTime = conversionTime;
+    _conversionFailed = false;
 
     if (_measureMutex == nullptr) {
         _model = model;

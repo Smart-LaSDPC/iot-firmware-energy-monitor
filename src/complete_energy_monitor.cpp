@@ -86,18 +86,7 @@ bool CompleteEnergyMonitor::begin() {
     // O chip guarda o CONVDLY enquanto tiver alimentação: zera o que uma configuração anterior tenha deixado
     this->_sensor.setConversionDelay(0);
 
-    if (!this->_sensor.setBusVoltageConversionTime(INA228_540_us)) {
-        ESP_LOGE(LogTag, "Failed to set INA228 bus voltage conversion time");
-        return false;
-    }
-
-    if (!this->_sensor.setShuntVoltageConversionTime(INA228_540_us)) {
-        ESP_LOGE(LogTag, "Failed to set INA228 shunt voltage conversion time");
-        return false;
-    }
-
-    if (!this->_sensor.setAverage(INA228_4_SAMPLES)) {
-        ESP_LOGE(LogTag, "Failed to set INA228 averaging");
+    if (!this->applyConversion()) {
         return false;
     }
 
@@ -159,6 +148,29 @@ void CompleteEnergyMonitor::computeSleepConsumption() {
     } else {
         ESP_LOGI(LogTag, "No INA228 sleep consumption on reset reason %d", static_cast<int>(resetReason));
     }
+}
+
+bool CompleteEnergyMonitor::applyConversion() {
+    const uint8_t conversionTime = this->_conversionTime == EnergyMonitor::SensorConversionTime
+        ? static_cast<uint8_t>(INA228_540_us)
+        : this->_conversionTime;
+
+    if (!this->_sensor.setBusVoltageConversionTime(conversionTime)) {
+        ESP_LOGE(LogTag, "Failed to set INA228 bus voltage conversion time");
+        return false;
+    }
+
+    if (!this->_sensor.setShuntVoltageConversionTime(conversionTime)) {
+        ESP_LOGE(LogTag, "Failed to set INA228 shunt voltage conversion time");
+        return false;
+    }
+
+    if (!this->_sensor.setAverage(this->_average)) {
+        ESP_LOGE(LogTag, "Failed to set INA228 averaging");
+        return false;
+    }
+
+    return true;
 }
 
 bool CompleteEnergyMonitor::readSample(double& currentA, double& voltageV) {

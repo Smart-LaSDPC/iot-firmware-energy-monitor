@@ -59,23 +59,35 @@ bool BasicEnergyMonitor::begin() {
         return false;
     }
 
-    if (!this->_sensor.setBusVoltageConversionTime(INA226_588_us)) {
-        ESP_LOGE(LogTag, "Failed to set INA226 bus voltage conversion time");
-        return false;
-    }
-
-    if (!this->_sensor.setShuntVoltageConversionTime(INA226_588_us)) {
-        ESP_LOGE(LogTag, "Failed to set INA226 shunt voltage conversion time");
-        return false;
-    }
-
-    if (!this->_sensor.setAverage(INA226_4_SAMPLES)) {
-        ESP_LOGE(LogTag, "Failed to set INA226 averaging");
+    if (!this->applyConversion()) {
         return false;
     }
 
     if (!this->_sensor.setModeShuntBusContinuous()) {
         ESP_LOGE(LogTag, "Failed to set INA226 continuous mode");
+        return false;
+    }
+
+    return true;
+}
+
+bool BasicEnergyMonitor::applyConversion() {
+    const uint8_t conversionTime = this->_conversionTime == EnergyMonitor::SensorConversionTime
+        ? static_cast<uint8_t>(INA226_588_us)
+        : this->_conversionTime;
+
+    if (!this->_sensor.setBusVoltageConversionTime(conversionTime)) {
+        ESP_LOGE(LogTag, "Failed to set INA226 bus voltage conversion time");
+        return false;
+    }
+
+    if (!this->_sensor.setShuntVoltageConversionTime(conversionTime)) {
+        ESP_LOGE(LogTag, "Failed to set INA226 shunt voltage conversion time");
+        return false;
+    }
+
+    if (!this->_sensor.setAverage(this->_average)) {
+        ESP_LOGE(LogTag, "Failed to set INA226 averaging");
         return false;
     }
 

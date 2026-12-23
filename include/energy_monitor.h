@@ -43,6 +43,10 @@ struct EnergyMonitorData {
  */
 class EnergyMonitor {
   public:
+    static constexpr uint8_t DefaultAverage = 1;             ///< Índice da média padrão: 4 amostras.
+    static constexpr uint8_t MaxConversionIndex = 7;         ///< Maior índice de média e de tempo de conversão dos sensores.
+    static constexpr uint8_t SensorConversionTime = 0xFF;    ///< Tempo de conversão padrão de cada sensor: 588 µs no INA226 e 540 µs no INA228.
+
     /**
      * @brief Define os pinos, o barramento I2C e o sensor usados pelo monitor.
      * @param pinSda Pino SDA do barramento I2C.
@@ -87,14 +91,28 @@ class EnergyMonitor {
      * Antes de begin(), só guarda os valores. Depois, o intervalo e a medida de sono mudam sem parar o
      * monitor; o intervalo novo vale após a amostra em curso. Trocar o modelo põe o sensor antigo em
      * shutdown, zera as janelas de consumo (medidas com o sensor errado) e chama begin() para o novo.
+     * A média e o tempo de conversão também mudam sem parar o monitor nem zerar as janelas.
+     *
+     * Uma amostra nova só existe a cada média × tempo de conversão × 2 (corrente e tensão); se isso passar do
+     * tempo acordado, a janela do wake fica sem amostras.
      *
      * @param model Sensor a usar.
      * @param monitorResolutionMs Intervalo de amostragem, em ms; mínimo 1.
      * @param monitoringInSleep true para medir o deep sleep; ignorado com o INA226.
-     * @return true se a configuração está em vigor; false se o intervalo é 0, se faltou memória ou se o
-     * novo sensor não iniciou (begin() pode ser chamado de novo).
+     * @param average Índice da média, de 0 a 7: 1, 4, 16, 64, 128, 256, 512 ou 1024 amostras.
+     * @param conversionTime Índice do tempo de conversão, de 0 a 7, ou SensorConversionTime. INA226: 140, 204, 332, 588,
+     * 1100, 2116, 4156 ou 8244 µs. INA228: 50, 84, 150, 280, 540, 1052, 2074 ou 4120 µs.
+     * @return true se a configuração está em vigor; false se o intervalo é 0, se um índice está fora da faixa (nada muda),
+     * se faltou memória, se o sensor recusou a média ou o tempo de conversão, ou se o novo sensor não iniciou
+     * (begin() pode ser chamado de novo).
      */
-    bool configure(EnergyMonitorModel model, unsigned long monitorResolutionMs, bool monitoringInSleep);
+    bool configure(
+        EnergyMonitorModel model,
+        unsigned long monitorResolutionMs,
+        bool monitoringInSleep,
+        uint8_t average = DefaultAverage,
+        uint8_t conversionTime = SensorConversionTime
+    );
 
     /**
      * @brief Lê as medidas da janela atual.
@@ -189,6 +207,7 @@ class EnergyMonitor {
 
   private:
     void stop();
+    bool updateConversion(uint8_t average, uint8_t conversionTime);
 
     static constexpr uint32_t I2cFrequency = 400000;
     static constexpr uint32_t MeasureTaskStackSize = configMINIMAL_STACK_SIZE + 1024 * 2;
@@ -200,6 +219,9 @@ class EnergyMonitor {
     volatile bool _monitoringInSleep;
     volatile unsigned long _monitorResolutionMs;
     std::unique_ptr<EnergyMonitorSensor> _sensor;
+    uint8_t _average = DefaultAverage;
+    uint8_t _conversionTime = SensorConversionTime;
+    bool _conversionFailed = false;
     bool _beginCalled = false;
 
     /** @brief Integrais da janela atual. */
