@@ -58,7 +58,10 @@ void loop() {
 - `getSleepConsumption(consumption)`: lê o que o INA228 acumulou no último deep sleep (ver abaixo). Sem a medida de sono (INA226, ou `monitoringInSleep` false), sempre retorna `false`.
 - `isMonitoringInSleep()`: `true` quando o monitor mede o deep sleep (INA228 com `monitoringInSleep`).
 - `getModel()` e `getModelName()`: sensor instanciado, como `EnergyMonitorModel` e como texto (`"INA226"` ou `"INA228"`).
-- `configure(model, monitorResolutionMs, monitoringInSleep)`: troca o sensor, o intervalo e a medida de sono em execução. Trocar o modelo zera as janelas de consumo e reinicia o monitor; os outros dois mudam sem parar, e o intervalo novo vale após a amostra em curso.
+- `configure(model, monitorResolutionMs, monitoringInSleep, average, conversionTime)`: troca o sensor, o intervalo, a medida de sono, a média e o tempo de conversão em execução. Trocar o modelo zera as janelas de consumo e reinicia o monitor; os outros mudam sem parar nem zerar as janelas, e o intervalo novo vale após a amostra em curso.
+  - `average`: índice de 0 a 7 para 1, 4, 16, 64, 128, 256, 512 ou 1024 amostras. Padrão: 1 (4 amostras).
+  - `conversionTime`: índice de 0 a 7. INA226: 140, 204, 332, 588, 1100, 2116, 4156 ou 8244 µs. INA228: 50, 84, 150, 280, 540, 1052, 2074 ou 4120 µs. Padrão: `EnergyMonitor::SensorConversionTime`, o de cada sensor.
+  - O sensor entrega uma amostra a cada média × tempo de conversão × 2 (corrente e tensão). Com 1024 amostras e 8244 µs são 16,9 s: um wake mais curto que isso fica sem medida.
 - `begin()` confere o die ID do chip (INA226 `0x2260`, INA228 `0x228`): os dois usam os mesmos endereços I2C, e um chip diferente do modelo escolhido não é iniciado.
 - `powerDown()`: para a task de medição e coloca o sensor em shutdown (ver abaixo). Retorna `false`, com log de erro, antes de `begin()` ou se a escrita no sensor falhar.
 
@@ -84,12 +87,12 @@ esp_deep_sleep_start();
 `BasicEnergyMonitor` usa a configuração de [src/basic_energy_monitor.cpp](src/basic_energy_monitor.cpp), igual à do `EnergySensor` de `iot-firmware-sensors`:
 
 - shunt de 0,1 Ω e LSB de corrente de 25 µA;
-- conversão de 588 µs para tensão e corrente, com média de 4 amostras;
+- por padrão, conversão de 588 µs para tensão e corrente, com média de 4 amostras;
 - I2C a 400 kHz.
 
 ## Configuração do INA228
 
-`CompleteEnergyMonitor` usa o shunt de 15 mΩ (R015) do módulo INA228 (clone do Adafruit 5832), ADCRANGE 1 (±40,96 mV), corrente máxima de ≈ 2,73 A, LSB de corrente de ≈ 5,21 µA, de potência de ≈ 16,7 µW e de energia de ≈ 267 µJ, conversões de 540 µs para barramento e shunt, média de 4 amostras e modo contínuo de barramento + shunt.
+`CompleteEnergyMonitor` usa o shunt de 15 mΩ (R015) do módulo INA228 (clone do Adafruit 5832), ADCRANGE 1 (±40,96 mV), corrente máxima de ≈ 2,73 A, LSB de corrente de ≈ 5,21 µA, de potência de ≈ 16,7 µW e de energia de ≈ 267 µJ, por padrão conversões de 540 µs para barramento e shunt e média de 4 amostras, e modo contínuo de barramento + shunt.
 
 Com o INA228 e `monitoringInSleep` true, `getSleepConsumption(consumption)` lê a energia e a carga acumuladas pelo hardware enquanto o ESP32 esteve em deep sleep. Ela só é válida após wake de deep sleep quando o INA228 permaneceu alimentado e fora de shutdown (sem `powerDown()`), os acumuladores não foram reiniciados e o snapshot anterior pode ser confirmado.
 
